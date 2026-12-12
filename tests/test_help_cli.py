@@ -54,7 +54,7 @@ class HelpCliTests(unittest.TestCase):
                 self.assertIn(f"git-tools {command} -o {filename}", Text.from_ansi(result.output).plain)
 
     def test_fresh_process_help_never_loads_tokenizer_or_uses_network(self):
-        source_root = Path(__file__).resolve().parents[1]
+        source_root = Path(__file__).resolve().parents[1] / "src"
         code = textwrap.dedent('''
             from contextlib import ExitStack
             from unittest.mock import patch

@@ -640,7 +640,7 @@ with patch.object(cli, "_version_line", return_value="git-tools test"):
         assert result.exit_code == 0, result.output
 assert "git_tools.history" not in sys.modules
 '''
-        result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env={**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1])})
+        result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env={**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src")})
         self.assertEqual(result.returncode, 0, result.stderr)
 
 

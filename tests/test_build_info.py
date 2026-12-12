@@ -1,9 +1,10 @@
 """What ``git-tools --version`` and the interactive header report.
 
-``git_tools/build_info.py`` is agent-cli's ``agent_cli/build_info.py`` copied
-byte for byte; these are its tests ported to unittest, with the agent-specific
-``running``/``version_lines`` cases replaced by git-tools' ``_version_line``
-wrapper. Set AGENT_CLI_SOURCE to an agent-cli checkout to also check the copy.
+``src/git_tools/build_info.py`` is copied from agent-cli's ``agent_cli/build_info.py``
+with a git-tools-specific checkout lookup. These tests are ported to unittest,
+with the agent-specific ``running``/``version_lines`` cases replaced by tests of
+git-tools' ``_version_line`` wrapper. Set AGENT_CLI_SOURCE to an agent-cli
+checkout to also check the copy.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from git_tools import build_info, cli
 from git_tools.build_info import BuildInfo
 
 needs_git = unittest.skipIf(shutil.which("git") is None, "git is not installed")
+SOURCE_MODULE = Path("src/git_tools/__init__.py")
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -37,12 +39,11 @@ def _git(repo: Path, *args: str) -> str:
 
 
 def _checkout(tmp_path: Path, *, top: Path | None = None) -> Path:
-    """A git-tools checkout: its pyproject.toml beside the package folder,
-    in a git work tree whose top is ``top`` (a monorepo) or the checkout."""
+    """A git-tools checkout in a Git worktree rooted at ``top`` or the checkout."""
     repo = tmp_path / "git-tools"
-    (repo / "pkg").mkdir(parents=True)
+    (repo / SOURCE_MODULE).parent.mkdir(parents=True)
     (repo / "pyproject.toml").write_text('[project]\nname = "git-tools"\nversion = "1.2.0-beta.1"\n')
-    (repo / "pkg" / "__init__.py").write_text("")
+    (repo / SOURCE_MODULE).write_text("")
     top = top or repo
     _git(top, "init", "-q")
     _git(top, "add", ".")
@@ -68,26 +69,26 @@ class BuildInfoTests(unittest.TestCase):
     @needs_git
     def test_a_checkout_at_a_tag_then_past_it_then_with_changes(self) -> None:
         repo = _checkout(self.tmp_path)
-        init = str(repo / "pkg" / "__init__.py")
+        init = str(repo / SOURCE_MODULE)
         head = _git(repo, "rev-parse", "--short", "HEAD")
         _git(repo, "tag", "1.2.0-beta.1")
         self.assertEqual(build_info.build_info("git-tools", init),
                          BuildInfo("git-tools", "1.2.0-beta.1", "1.2.0-beta.1", 0, head))
 
-        (repo / "pkg" / "__init__.py").write_text("x = 1\n")
+        (repo / SOURCE_MODULE).write_text("x = 1\n")
         _git(repo, "commit", "-qam", "two")
         head = _git(repo, "rev-parse", "--short", "HEAD")
         self.assertEqual(build_info.build_info("git-tools", init),
                          BuildInfo("git-tools", "1.2.0-beta.1", "1.2.0-beta.1", 1, head))
 
-        (repo / "pkg" / "__init__.py").write_text("x = 2\n")
+        (repo / SOURCE_MODULE).write_text("x = 2\n")
         self.assertIs(build_info.build_info("git-tools", init).dirty, True)
 
     @needs_git
     def test_a_checkout_with_no_tag_still_names_its_commit(self) -> None:
         repo = _checkout(self.tmp_path)
-        (repo / "pkg" / "__init__.py").write_text("x = 1\n")
-        info = build_info.build_info("git-tools", str(repo / "pkg" / "__init__.py"))
+        (repo / SOURCE_MODULE).write_text("x = 1\n")
+        info = build_info.build_info("git-tools", str(repo / SOURCE_MODULE))
         self.assertEqual((info.tag, info.commit, info.dirty), (None, _git(repo, "rev-parse", "--short", "HEAD"), True))
         # The checkout's pyproject.toml, not an editable install's stale metadata.
         self.assertEqual(info.version, "1.2.0-beta.1")
@@ -95,7 +96,7 @@ class BuildInfoTests(unittest.TestCase):
     @needs_git
     def test_a_checkout_inside_a_bigger_repository_names_that_commit(self) -> None:
         repo = _checkout(self.tmp_path, top=self.tmp_path)
-        info = build_info.build_info("git-tools", str(repo / "pkg" / "__init__.py"))
+        info = build_info.build_info("git-tools", str(repo / SOURCE_MODULE))
         self.assertEqual(info.commit, _git(self.tmp_path, "rev-parse", "--short", "HEAD"))
 
     @needs_git
@@ -114,16 +115,30 @@ class BuildInfoTests(unittest.TestCase):
                 self.assertEqual(build_info.build_info("git-tools", str(package / "__init__.py")),
                                  BuildInfo("git-tools", version("git-tools")))
 
+    def test_only_a_matching_src_checkout_uses_the_project_version(self) -> None:
+        repo = self.tmp_path / "repo"
+        for module, name in ((SOURCE_MODULE, "other-project"),
+                             (Path("git_tools/__init__.py"), "git-tools")):
+            with self.subTest(module=module, name=name):
+                init = repo / module
+                init.parent.mkdir(parents=True)
+                init.touch()
+                (repo / "pyproject.toml").write_text(f'[project]\nname = "{name}"\nversion = "9.9.9"\n')
+                with patch.object(build_info, "_git") as git:
+                    self.assertEqual(build_info.build_info("git-tools", str(init)),
+                                     BuildInfo("git-tools", version("git-tools")))
+                git.assert_not_called()
+
     def test_without_git_a_checkout_is_its_own_version_alone(self) -> None:
         repo = self.tmp_path / "repo"
-        (repo / "pkg").mkdir(parents=True)
+        (repo / SOURCE_MODULE).parent.mkdir(parents=True)
         (repo / "pyproject.toml").write_text('[project]\nname = "git-tools"\nversion = "9.9.9"\n')
 
         def no_git(*_args, **_kwargs):
             raise FileNotFoundError("git")
 
         with patch.object(build_info.subprocess, "run", no_git):
-            self.assertEqual(build_info.build_info("git-tools", str(repo / "pkg" / "__init__.py")),
+            self.assertEqual(build_info.build_info("git-tools", str(repo / SOURCE_MODULE)),
                              BuildInfo("git-tools", "9.9.9"))
 
     def test_a_package_with_no_metadata_reads_unknown(self) -> None:
@@ -152,12 +167,18 @@ class VersionLineTests(unittest.TestCase):
         self.assertTrue(info.version)
         self.assertNotEqual(info.version, "unknown")
 
-    def test_the_copy_matches_agent_cli(self) -> None:
+    def test_the_copy_matches_agent_cli_except_for_checkout_lookup(self) -> None:
         source_root = os.environ.get("AGENT_CLI_SOURCE")
         if not source_root:
-            self.skipTest("Set AGENT_CLI_SOURCE for a byte-for-byte comparison")
+            self.skipTest("Set AGENT_CLI_SOURCE for a byte-for-byte comparison outside _checkout()")
         upstream = Path(source_root) / "agent_cli" / "build_info.py"
-        self.assertEqual(Path(build_info.__file__).read_bytes(), upstream.read_bytes())
+
+        def outside_checkout(path: Path) -> tuple[bytes, bytes]:
+            before, rest = path.read_bytes().split(b"\ndef _checkout(", 1)
+            _, after = rest.split(b"\ndef build_info(", 1)
+            return before, after
+
+        self.assertEqual(outside_checkout(Path(build_info.__file__)), outside_checkout(upstream))
 
 
 if __name__ == "__main__":

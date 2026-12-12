@@ -27,7 +27,7 @@ uv run git-tools settings
 
 Use Python **3.12** (the package requires `>=3.12,<3.13`) and Git. `uv run git-tools` exercises the working checkout. The settings command writes user-wide settings under `~/.git-tools/`; generation commands may send repository content to the configured provider. For an editable tool installation with shell completion, use [`./scripts/install.sh`](../README.md#install); `uv tool install -e .` alone does not run the completion step.
 
-For provider configuration, environment files, and interactive settings, see [Configuration](configuration.md). Provider modules live in `git_tools/providers/` (upstream-derived modules plus git-tools' `copilot.py`) and are wired into the registry in `git_tools/settings/mappings.py`; there is no `mappings.json` to copy.
+For provider configuration, environment files, and interactive settings, see [Configuration](configuration.md). Provider modules live in `src/git_tools/providers/` (upstream-derived modules plus git-tools' `copilot.py`) and are wired into the registry in `src/git_tools/settings/mappings.py`; there is no `mappings.json` to copy.
 
 ## Branch and PR Flow
 
@@ -92,11 +92,11 @@ If you change provider configuration, prompt files, or workflow examples, also c
 
 When you change one of these areas, update the others in the same PR when needed:
 
-- generator packages in `git_tools/generators/<name>/`; keep each package's `__init__.py` re-exports stable, because `cli.py`, the CI adapters, and tests import `git_tools.generators.<name>` by that path (see [code layout](architecture.md))
-- provider settings in `git_tools/settings/`
-- provider modules in `git_tools/providers/` and request/response helpers in `git_tools/generators/base/transport.py` (lift compatible agent-core metadata and transport policy through the git-tools wrapper; preserve catalog/profile compatibility, keep `copilot.py` git-tools-specific, and retain registry wiring in `git_tools/settings/mappings.py`)
+- generator packages in `src/git_tools/generators/<name>/`; keep each package's `__init__.py` re-exports stable, because `cli.py`, the CI adapters, and tests import `git_tools.generators.<name>` by that path (see [code layout](architecture.md))
+- provider settings in `src/git_tools/settings/`
+- provider modules in `src/git_tools/providers/` and request/response helpers in `src/git_tools/generators/base/transport.py` (lift compatible agent-core metadata and transport policy through the git-tools wrapper; preserve catalog/profile compatibility, keep `copilot.py` git-tools-specific, and retain registry wiring in `src/git_tools/settings/mappings.py`)
 - user-facing env examples in `git-tools.env.example`
-- prompt files in `git_tools/prompts/`
+- prompt files in `src/git_tools/prompts/`
 - workflow examples in `.github/workflows/` and `.azure/workflows/`
 - docs in `README.md`, `docs/usage.md`, `docs/git-flow-guide.md`, `docs/github/`, and `docs/azure-devops/`
 

@@ -51,7 +51,7 @@ env:
   GIT_TOOLS_BUMP_SYNC_AUXILIARY: 'true' # 'false' bumps only .cz.toml.
 ```
 
-`GIT_TOOLS_REF` selects the **tool implementation**, not an application branch. Prefer a maintained release tag containing the documented strategy; both examples currently use `develop`. Check compatibility before activation; see [engine-ref details](#tool-source-ref-and-bot-identity).
+`GIT_TOOLS_REF` selects the **tool implementation**, not an application branch. Prefer a maintained release tag with `src/git_tools/` and the documented strategy; both examples currently use `develop`. Check compatibility before activation; see [engine-ref details](#tool-source-ref-and-bot-identity).
 
 ## Prepare keys and set the exact secrets
 
@@ -168,7 +168,7 @@ Each [complete guide](README.md#choose-a-flow) includes its mode's policy and ed
 
 ### Tool-source ref and bot identity
 
-The selected engine ref must contain `decide_version_strategy`, the bump runner, fixed-title/backmerge behavior, and `git_tools.generators.publish`. A newer local CLI or local source edit does **not** update CI's separate remote clone.
+The selected engine ref must use the `src/git_tools/` layout and contain `decide_version_strategy`, the bump runner, fixed-title/backmerge behavior, and `git_tools.generators.publish`. A newer local CLI or local source edit does **not** update CI's separate remote clone.
 
 The example's `git clone --branch "$GIT_TOOLS_REF"` accepts a branch or tag, **not an arbitrary commit SHA**. To pin a SHA, adapt the clone/fetch/checkout step. Keep exactly one version workflow active to avoid competing version commits/tags.
 

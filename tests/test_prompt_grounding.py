@@ -19,6 +19,8 @@ from test_output_files import boundaries
 from test_user_prompt_wrapping import assert_user_envelope, request_text
 
 
+PACKAGE_DIR = Path(__file__).resolve().parents[1] / "src" / "git_tools"
+
 LFS_DIFF = "diff --git a/object.bin b/object.bin\n--- a/object.bin\n+++ b/object.bin\n@@ -0,0 +1,3 @@\n+version https://git-lfs.github.com/spec/v1\n+oid sha256:abc\n+size 123\n"
 
 
@@ -74,7 +76,7 @@ class PromptGroundingTests(unittest.TestCase):
         self.assertIn("Write ordinary change summaries naturally", common[0])
         self.assertIn("attribute reported validation, measurements, and release/deployment outcomes", common[0])
         self.assertIn("Mark outstanding work as outstanding", common[0])
-        layouts = [Path(f"git_tools/templates/{kind}_template.txt").read_text() for kind in ("pr", "issue")]
+        layouts = [(PACKAGE_DIR / "templates" / f"{kind}_template.txt").read_text() for kind in ("pr", "issue")]
         self.assertEqual(layouts[0].split("\nLabels:", 1)[1], layouts[1].split("\nLabels:", 1)[1])
         self.assertIn(PR_OVERVIEW_RULE, sources[0])
         self.assertIn(PR_OVERVIEW_RULE, sources[2])
@@ -89,12 +91,12 @@ class PromptGroundingTests(unittest.TestCase):
         self.assertIn("Pull Request supports review of the changes", both)
         self.assertIn("Keep shared facts and planning assessments consistent", both)
         for kind in ("pr", "issue"):
-            layout = Path(f"git_tools/templates/{kind}_template.txt").read_text()
+            layout = (PACKAGE_DIR / "templates" / f"{kind}_template.txt").read_text()
             self.assertIn("omit irrelevant", layout)
             self.assertIn("with attribution", layout)
             self.assertNotIn("## Business Context", layout)
             self.assertNotIn("## Resources", layout)
-        issue_layout = Path("git_tools/templates/issue_template.txt").read_text()
+        issue_layout = (PACKAGE_DIR / "templates/issue_template.txt").read_text()
         self.assertIn("supplied references", issue_layout)
         self.assertIn("explicitly documented outstanding work", issue_layout)
 
@@ -323,7 +325,7 @@ class PromptGroundingTests(unittest.TestCase):
         self.assertEqual(generator.parse_generated_content(raw), raw)
         legacy = "````markdown\n" + raw + "\n````"
         self.assertEqual(generator.parse_generated_content(legacy), raw)
-        self.assertIn("Return raw Markdown without an outer code fence", Path("git_tools/generators/issueprgen/azure.py").read_text())
+        self.assertIn("Return raw Markdown without an outer code fence", (PACKAGE_DIR / "generators/issueprgen/azure.py").read_text())
 
 
 if __name__ == "__main__":

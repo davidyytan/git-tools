@@ -18,7 +18,7 @@ Do not hard-wrap Markdown prose. Keep each paragraph on one source line, regardl
 
 ## Console Width
 
-Use the shared console in [git_tools/generators/base/terminal.py](../git_tools/generators/base/terminal.py). It detects terminal width and applies `settings.console_width_offset` (default: `-2`) to avoid border wrapping on some terminals. [git_tools/cli.py](../git_tools/cli.py) applies the same offset to Typer's help output.
+Use the shared console in [src/git_tools/generators/base/terminal.py](../src/git_tools/generators/base/terminal.py). It detects terminal width and applies `settings.console_width_offset` (default: `-2`) to avoid border wrapping on some terminals. [src/git_tools/cli.py](../src/git_tools/cli.py) applies the same offset to Typer's help output.
 
 - The shared console detects terminal output automatically; do not force ANSI styling on redirected output. Generated previews and local prompts use literal, unwrapped text without panels when stdout is not a terminal. Disable emoji-alias interpretation as well as markup/highlighting so code, messages, and saved paths containing text such as `:warning:` remain exact. Tests for terminal panels should explicitly simulate a terminal.
 - The shared console uses `soft_wrap=True` for text. Terminal-only generated-output panels explicitly pass `soft_wrap=False` so borders and long content wrap within the available width. Saved Markdown artifacts never inherit display wrapping.
@@ -28,7 +28,7 @@ Do not create independent consoles with different width or color behavior for ne
 
 ## Panel and Message Styling
 
-Reuse the constants and helpers from `git_tools/generators/base/terminal.py` (re-exported by `git_tools.generators.base`):
+Reuse the constants and helpers from `src/git_tools/generators/base/terminal.py` (re-exported by `git_tools.generators.base`):
 
 ```python
 STYLE_BORDER = "dim"

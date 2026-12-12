@@ -297,7 +297,7 @@ from git_tools.navigation import NavigationBack
 from git_tools.generators.bumpgen import decide_version_strategy
 assert not issubclass(NavigationBack, KeyboardInterrupt)
 '''
-        result = subprocess.run([sys.executable, '-c', code], text=True, capture_output=True, env={**os.environ, 'PYTHONPATH': str(Path(__file__).resolve().parents[1])})
+        result = subprocess.run([sys.executable, '-c', code], text=True, capture_output=True, env={**os.environ, 'PYTHONPATH': str(Path(__file__).resolve().parents[1] / "src")})
         self.assertEqual(result.returncode, 0, result.stderr)
 
 

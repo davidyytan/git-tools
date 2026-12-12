@@ -4,27 +4,33 @@
 
 This guide maps the source tree so changes land in the module that owns them. For command behavior and intended policy, use the user-facing guides, including their [configuration limitations](configuration.md#current-limitations) and [versioning limitations](versioning.md#current-limitations). The layout below does not imply that the implementation satisfies every safety contract.
 
+## Source Layout
+
+The `src/` layout separates importable code and runtime assets from repository files. Running Python from the checkout root no longer makes the source package importable by itself. Use `uv run` for local development and tests: its editable install imports `src/git_tools/`, while a wheel installs the same `git_tools` package and its assets. `pyproject.toml`, the installer, tests, docs, and workflows stay at the repository root.
+
+CI is the exception: it runs the version engine without installing it. The workflow adds `src/` from the cloned engine to `PYTHONPATH` and keeps the application checkout as its working directory.
+
 ## Top Level
 
 | Path | Role |
 | --- | --- |
-| `git_tools/cli.py` | Typer application: the `commit`, `issue`, `pr`, `bump`, `init`, `log`, and `settings` commands, the interactive menu, and the settings editors |
-| `git_tools/settings/settings.py` | Pydantic settings, provider configuration classes, credential checks, and `~/.git-tools/settings.env` persistence |
-| `git_tools/providers/` | Standalone provider metadata and catalogs, originally copied from agent-cli and aligned with agent-core: endpoint, default model, aliases, curated models, and catalog codecs (`catalog.py` is the shared `/models` transport and cache; Copilot remains git-tools-only) |
-| `git_tools/build_info.py` | Version, tag and commit for `--version` and the interactive header; copied byte for byte from agent-cli's `agent_cli/build_info.py` and wrapped by `_version_line` in `cli.py` |
-| `git_tools/navigation.py` | Stdlib-importable Back signal and lazy Questionary Esc wrapper, shared by the CLI and generator prompts |
-| `git_tools/picker.py` | agent-cli's pickers (`pick_option`, `paged_pick`, `prompt_line`), synchronous and shaped like Questionary questions for `ask_with_back`; every settings screen asks with them |
-| `git_tools/proxy_accounts.py` | CLIProxyAPI's account-group window and model picker, ported from agent-cli's `proxy_accounts.py`: the proxy's management API client, the address/management-key prompts, and the group, account and login levels, asked through `git_tools/picker.py` |
-| `git_tools/history.py` | Read-only Git snapshots, ahead/behind and branch counts, and bounded branch/compare/all-ref graphs with optional native ANSI colors; no provider or generator dependency |
+| `src/git_tools/cli.py` | Typer application: the `commit`, `issue`, `pr`, `bump`, `init`, `log`, and `settings` commands, the interactive menu, and the settings editors |
+| `src/git_tools/settings/settings.py` | Pydantic settings, provider configuration classes, credential checks, and `~/.git-tools/settings.env` persistence |
+| `src/git_tools/providers/` | Standalone provider metadata and catalogs, originally copied from agent-cli and aligned with agent-core: endpoint, default model, aliases, curated models, and catalog codecs (`catalog.py` is the shared `/models` transport and cache; Copilot remains git-tools-only) |
+| `src/git_tools/build_info.py` | Version, tag and commit for `--version` and the interactive header; copied from agent-cli's `agent_cli/build_info.py` with checkout detection adapted to `src/`, and wrapped by `_version_line` in `cli.py` |
+| `src/git_tools/navigation.py` | Stdlib-importable Back signal and lazy Questionary Esc wrapper, shared by the CLI and generator prompts |
+| `src/git_tools/picker.py` | agent-cli's pickers (`pick_option`, `paged_pick`, `prompt_line`), synchronous and shaped like Questionary questions for `ask_with_back`; every settings screen asks with them |
+| `src/git_tools/proxy_accounts.py` | CLIProxyAPI's account-group window and model picker, ported from agent-cli's `proxy_accounts.py`: the proxy's management API client, the address/management-key prompts, and the group, account and login levels, asked through `src/git_tools/picker.py` |
+| `src/git_tools/history.py` | Read-only Git snapshots, ahead/behind and branch counts, and bounded branch/compare/all-ref graphs with optional native ANSI colors; no provider or generator dependency |
 | `scripts/install.sh` | Editable checkout installation and completion setup; resolves the checkout's project root before installing, regardless of the caller's working directory |
-| `git_tools/settings/mappings.py` | Provider registry wrapping `git_tools/providers/` with git-tools' wiring (credential env vars, config classes, picker flags, per-model knobs); live discovery never substitutes static catalogs, while Qwen/Zcode curated choices and Kimi's scoped cache remain separate |
-| `git_tools/utils/io.py` | Atomic JSON helpers the provider package depends on, copied from agent-cli |
-| `git_tools/prompts/` | System and user prompt text files, loaded by name |
-| `git_tools/templates/` | Commit, issue, and PR output templates with their loader |
-| `git_tools/generators/` | One package per command plus the shared `base` package, described below |
-| `git_tools/generators/utils/artifacts.py` | Stdlib-only output-path validation and private-staging, no-clobber publication shared by commit and issue/PR generators |
-| `git_tools/generators/utils/version_sync/` | Stdlib-only text transforms for `pyproject.toml`, `uv.lock`, npm manifests, and Cargo files |
-| `git_tools/generators/publish.py` | CI publisher for a version commit and its tag; see [publication](publication.md) |
+| `src/git_tools/settings/mappings.py` | Provider registry wrapping `src/git_tools/providers/` with git-tools' wiring (credential env vars, config classes, picker flags, per-model knobs); live discovery never substitutes static catalogs, while Qwen/Zcode curated choices and Kimi's scoped cache remain separate |
+| `src/git_tools/utils/io.py` | Atomic JSON helpers the provider package depends on, copied from agent-cli |
+| `src/git_tools/prompts/` | System and user prompt text files, loaded by name |
+| `src/git_tools/templates/` | Commit, issue, and PR output templates with their loader |
+| `src/git_tools/generators/` | One package per command plus the shared `base` package, described below |
+| `src/git_tools/generators/utils/artifacts.py` | Stdlib-only output-path validation and private-staging, no-clobber publication shared by commit and issue/PR generators |
+| `src/git_tools/generators/utils/version_sync/` | Stdlib-only text transforms for `pyproject.toml`, `uv.lock`, npm manifests, and Cargo files |
+| `src/git_tools/generators/publish.py` | CI publisher for a version commit and its tag; see [publication](publication.md) |
 
 Each generator package keeps the import path of the module it replaced. `git_tools.generators.bumpgen`, for example, is a package whose `__init__.py` re-exports the public names, so `from git_tools.generators.bumpgen import decide_version_strategy` and `python -m git_tools.generators.bumpgen` work unchanged.
 
@@ -78,7 +84,7 @@ A generator class is composed from small mixins plus `BaseGenerator`. Mixins hol
 
 ### `bumpgen/`
 
-The engine and strategy modules must stay stdlib-only: CI adapters import them from a bare checkout with `PYTHONPATH` set and no dependencies installed. `ui.py` is the one place that imports `base`, inside a guard that falls back to stdlib stubs when Rich, Questionary, or tiktoken is missing; only the interactive `BumpGenerator` needs it.
+The engine and strategy modules must stay stdlib-only: CI adapters import them from a bare checkout with `PYTHONPATH` set to the cloned engine's `src/` and no dependencies installed. `ui.py` is the one place that imports `base`, inside a guard that falls back to stdlib stubs when Rich, Questionary, or tiktoken is missing; only the interactive `BumpGenerator` needs it.
 
 | Module | Owns |
 | --- | --- |
@@ -113,7 +119,7 @@ Dependency layers run from low-level to high-level: `errors` → `version` → `
 | --- | --- |
 | Add or adjust a provider | Align or lift compatible agent-core metadata/helpers into `providers/<name>.py` and `base/transport.py`; map settings through `settings/mappings.py`, `settings/settings.py`, `base/clients.py`, and the settings UI in `cli.py` |
 | Model picker or default resolution | `base/models.py`; shared picker helpers live in `cli.py` |
-| Read-only history queries or graph traversal | `git_tools/history.py`; terminal color policy, settings/actions menus, and snapshot refresh live in `cli.py` |
+| Read-only history queries or graph traversal | `src/git_tools/history.py`; terminal color policy, settings/actions menus, and snapshot refresh live in `cli.py` |
 | Diff budgeting or truncation | `base/diffs.py`; its panel in `base/display.py` |
 | Commit prompt or message parsing | `commitgen/messages.py` and `prompts/commitgen_*.txt` |
 | Sensitive-path rules | `commitgen/sensitive.py` |

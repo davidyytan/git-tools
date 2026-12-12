@@ -95,7 +95,7 @@ class BackmergeCatchupTests(unittest.TestCase):
         self.assertFalse(prep.create_tag)
         result = subprocess.run(
             [sys.executable, "-m", "git_tools.generators.bumpgen", *shlex.split(prep.args)],
-            cwd=root, env={**os.environ, "PYTHONPATH": str(ROOT)},
+            cwd=root, env={**os.environ, "PYTHONPATH": str(ROOT / "src")},
             text=True, capture_output=True,
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

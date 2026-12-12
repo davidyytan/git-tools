@@ -51,7 +51,7 @@ GIT_TOOLS_REPO: YOUR_GIT_TOOLS_SOURCE_URL # Upstream tool source, not your appli
 GIT_TOOLS_REF: develop
 ```
 
-Verify that the selected ref contains Azure `Merged PR <id>:` normalization for fixed workflow-title recognition, your classic/variant strategy, and `git_tools.generators.publish`. The [PR-ID caveat](#pull-request-id-setting) still applies to ordinary squash subjects. Prefer an immutable supported tag for reproducibility. The example uses `git clone --branch`, so a bare commit SHA is not supported. Installing a newer local CLI does not update this remote CI clone.
+Verify that the selected ref uses the `src/git_tools/` layout and contains Azure `Merged PR <id>:` normalization for fixed workflow-title recognition, your classic/variant strategy, and `git_tools.generators.publish`. The [PR-ID caveat](#pull-request-id-setting) still applies to ordinary squash subjects. Prefer an immutable supported tag for reproducibility. The example uses `git clone --branch`, so a bare commit SHA is not supported. Installing a newer local CLI does not update this remote CI clone.
 
 Replace these values with **your own automation name and email**, matching the GPG identity selected in step 2. They need not represent an Azure user account:
 

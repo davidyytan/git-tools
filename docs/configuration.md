@@ -37,7 +37,7 @@ git-tools settings provider openrouter --interactive
 git-tools settings provider openrouter --non-interactive  # Save provider/defaults without prompts
 ```
 
-Named-provider commands automatically use the wizard in a terminal and retain non-interactive behavior without a terminal. Explicit flags override that choice. **API key** and **Main model** (under **provider**) can also be edited separately afterward. Endpoints, default models and curated choices are defined by the upstream-derived modules in `git_tools/providers/` and git-tools' registry integration; they are defaults, not allowed-model whitelists. Settings use agent-cli's picker: ↑/↓ and Enter, or a digit to jump; a list longer than 12 rows pages with PgUp/PgDn; **Esc** goes back one level and leaves settings from the top. There is no Back or Done row. Each picker erases itself when done, so only status lines (✓ ⚠) stay in the terminal. Prefer the masked credential prompt over secret command arguments.
+Named-provider commands automatically use the wizard in a terminal and retain non-interactive behavior without a terminal. Explicit flags override that choice. **API key** and **Main model** (under **provider**) can also be edited separately afterward. Endpoints, default models and curated choices are defined by the upstream-derived modules in `src/git_tools/providers/` and git-tools' registry integration; they are defaults, not allowed-model whitelists. Settings use agent-cli's picker: ↑/↓ and Enter, or a digit to jump; a list longer than 12 rows pages with PgUp/PgDn; **Esc** goes back one level and leaves settings from the top. There is no Back or Done row. Each picker erases itself when done, so only status lines (✓ ⚠) stay in the terminal. Prefer the masked credential prompt over secret command arguments.
 
 | Provider | Credential variable | Default endpoint | Default model |
 | --- | --- | --- | --- |
@@ -149,7 +149,7 @@ The main model handles all commit/issue/PR generation. `model` remains an alias 
 
 Catalogs depend on endpoint and credentials. A failed Kimi Code refresh may use a clearly warned last-known-good cache for that exact identity; changed credentials/endpoints do not reuse another account's cache. Without a suitable cache, explicitly saved/manual IDs and the provider's single default remain available, but no shipped catalog is substituted. Other HTTP client errors bypass the disk cache; authentication/payment/permission errors (401/402/403), server errors, network failures, and malformed responses may use a matching last-known-good catalog, with a warning. Listing or saving an ID does not guarantee your account can access it.
 
-Provider modules live in `git_tools/providers/` (originally lifted from agent-cli, with metadata and compatible pure helpers aligned to agent-core) and are wired into the registry in `git_tools/settings/mappings.py`; there is no `mappings.json` to maintain.
+Provider modules live in `src/git_tools/providers/` (originally lifted from agent-cli, with metadata and compatible pure helpers aligned to agent-core) and are wired into the registry in `src/git_tools/settings/mappings.py`; there is no `mappings.json` to maintain.
 
 ### Endpoint, Routing, and Thinking
 

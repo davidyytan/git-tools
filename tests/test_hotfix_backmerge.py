@@ -11,7 +11,7 @@ from git_tools.generators import bumpgen
 
 
 def load_mixins():
-    root = Path(__file__).resolve().parents[1] / "git_tools"
+    root = Path(__file__).resolve().parents[1] / "src" / "git_tools"
     prefix = "_hotfix_backmerge_tests"
     for name, directory in ((prefix, root / "generators"),
                             (prefix + ".issueprgen", root / "generators/issueprgen"),

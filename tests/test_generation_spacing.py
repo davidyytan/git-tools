@@ -469,7 +469,7 @@ class ReleaseSpacingTests(unittest.TestCase):
                     self.assertEqual(output.getvalue(), "0.1.1\n")
 
     def test_stdlib_only_entry_and_fallback_panel(self):
-        source_root = Path(__file__).resolve().parents[1]
+        source_root = Path(__file__).resolve().parents[1] / "src"
         code = (
             "from git_tools.generators.bumpgen.ui import print_panel\n"
             "from git_tools.generators.bumpgen.cli import build_parser\n"

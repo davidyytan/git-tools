@@ -6,7 +6,7 @@ Version bumping and publication are separate operations. [`git-tools bump`](usag
 python -m git_tools.generators.publish --branch develop --create-tag true
 ```
 
-Run the publisher from the **application repository checkout**, with the git-tools engine available on Python's import path. CI templates set `PYTHONPATH` to their cloned engine directory. Both adapters use the selected remote git-tools engine ref: that ref must contain the publisher and required strategy implementation. Editing a local git-tools checkout does not update the remote engine clone.
+Run the publisher from the **application repository checkout**, with the git-tools engine available on Python's import path. CI templates set `PYTHONPATH` to `src/` in their cloned engine checkout. Both adapters use the selected remote git-tools engine ref: that ref must contain `src/git_tools/` with the publisher and required strategy implementation. Editing a local git-tools checkout does not update the remote engine clone.
 
 For installation/configuration, see the [project README](../README.md) and [configuration guide](configuration.md). For pipeline activation, credentials, signing, and branch policy, use the [GitHub](github/actions/README.md) or [Azure DevOps](azure-devops/README.md) guides rather than treating this helper as a full release workflow.
 
@@ -78,7 +78,7 @@ If fallback branch publication succeeds but tag publication fails, the job fails
    python -m git_tools.generators.publish --branch develop --recover-tag
    ```
 
-   Substitute the actual destination branch and use `--remote <name-or-url>` if it is not `origin`. With split fetch/push URLs, pass the verified push destination URL explicitly using `--remote <push-url>` so the check and push address the same repository. If multiple push URLs are configured, verify and recover each intended destination separately. In CI-style clones, set `PYTHONPATH` to the cloned git-tools directory as the adapter does.
+   Substitute the actual destination branch and use `--remote <name-or-url>` if it is not `origin`. With split fetch/push URLs, pass the verified push destination URL explicitly using `--remote <push-url>` so the check and push address the same repository. If multiple push URLs are configured, verify and recover each intended destination separately. In CI-style clones, set `PYTHONPATH` to `src/` in the cloned git-tools checkout, as the adapter does.
 
 Recovery performs a remote-tip check and then requests **only the expected tag**, subject to the `push.followTags` precondition above. It does not bump the version, create a tag/commit, or update the branch. It refuses if the checked remote branch tip differs from local `HEAD`, or if the local tag targets another commit. This check is a point-in-time check, not a lock on concurrent branch movement.
 

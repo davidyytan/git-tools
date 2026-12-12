@@ -57,9 +57,13 @@ def _git(checkout: Path, *args: str) -> str | None:
 
 def _checkout(name: str, module_file: str) -> tuple[Path, str] | None:
     """The source checkout ``name`` runs from, and the version its
-    pyproject.toml gives: the folder above the package holds the project's
-    own pyproject.toml (an installed wheel has none)."""
+    pyproject.toml gives (an installed wheel has none). git-tools places
+    the package under src/ in its checkout."""
     root = Path(module_file).resolve().parent.parent
+    if name == "git-tools":
+        if root.name != "src":
+            return None
+        root = root.parent
     try:
         project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     except (OSError, ValueError, KeyError, TypeError):

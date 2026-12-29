@@ -15,7 +15,7 @@ import yaml
 from git_tools.generators.bumpgen import StrategyDecision, write_github_output
 
 ROOT = Path(__file__).resolve().parents[1]
-TEMPLATES = list((ROOT / '.azure/workflows').glob('*.example')) + list((ROOT / '.github/workflows').glob('*.yml')) + list((ROOT / '.github/workflows').glob('*.example'))
+TEMPLATES = [path for host in ('.azure', '.github') for path in (ROOT / host / 'workflows').glob('version-bump-*.yml*')]
 
 
 def steps(path):
@@ -29,6 +29,53 @@ def script(step):
 
 def python_body(text):
     return text.split("<<'PY'\n", 1)[1].split('\nPY', 1)[0]
+
+
+class DevelopStartCheckTests(unittest.TestCase):
+    def setUp(self):
+        self.workflow = yaml.safe_load((ROOT / '.github/workflows/validate-develop-start.yml').read_text())
+        self.job = self.workflow['jobs']['validate-develop-start']
+        self.check = self.job['steps'][-1]
+
+    def test_read_only_check_uses_develop_not_pr_code(self):
+        triggers = self.workflow.get('on', self.workflow.get(True))  # PyYAML also reads 'on' as True.
+        self.assertEqual(set(triggers), {'pull_request'})
+        self.assertEqual(triggers['pull_request']['branches'], ['develop'])
+        self.assertTrue({'opened', 'edited', 'reopened', 'synchronize'} <= set(triggers['pull_request']['types']))
+        self.assertEqual(self.workflow['permissions'], {'contents': 'read'})
+        self.assertEqual(self.job['name'], 'Validate Develop Start')
+        checkout = self.job['steps'][0]['with']
+        self.assertEqual(checkout['ref'], '${{ github.event.pull_request.base.sha }}')
+        self.assertFalse(checkout['persist-credentials'])
+        self.assertEqual(self.check['env']['PR_TITLE'], '${{ github.event.pull_request.title }}')
+        self.assertNotIn('${{', script(self.check))
+
+    def test_develop_start_policy(self):
+        cases = [
+            ('0.1.0', 'feat: first feature', 1),
+            ('0.1.0', 'Start 0.1.0', 1),
+            ('0.1.0', 'Start 0.5.0', 1),
+            ('0.1.0', 'Start 0.2.0 extra', 1),
+            ('0.1.0', 'Start 0.1.1', 0),
+            ('0.1.0', 'Start 0.2.0', 0),
+            ('0.1.0', 'Start 1.0.0', 0),
+            ('0.2.0-alpha.0', 'feat: next feature', 0),
+            ('0.2.0-a9', 'fix: next fix', 0),
+            ('0.2.0-rc.0', 'fix: not alpha', 1),
+            ('0.2.0', 'Backmerge Release 0.3.0', 0),
+            ('0.2.0', 'Backmerge Hotfix 0.2.1', 0),
+            ('0.2.0', 'Backmerge Hotfix 0.2.1 extra', 1),
+        ]
+        code = python_body(script(self.check))
+        with tempfile.TemporaryDirectory() as tmp:
+            for version, title, expected in cases:
+                with self.subTest(version=version, title=title):
+                    (Path(tmp) / '.cz.toml').write_text(f'[tool.commitizen]\nversion = "{version}"\n')
+                    env = dict(os.environ, PYTHONPATH=str(ROOT / self.check['env']['PYTHONPATH']), PR_TITLE=title)
+                    result = subprocess.run([sys.executable, '-S', '-c', code], cwd=tmp, env=env, text=True, capture_output=True)
+                    self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+                    if expected:
+                        self.assertIn("Rename this PR to 'Start X.Y.Z'", result.stdout)
 
 
 class PipelineSafetyTests(unittest.TestCase):

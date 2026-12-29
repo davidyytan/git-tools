@@ -1,0 +1,55 @@
+# Require the "Validate Develop Start" check on develop only, with a bypass for the version publisher.
+name: Validate Develop Start
+
+on:
+  pull_request:
+    branches: [develop]
+    types: [opened, reopened, synchronize, edited, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-develop-start-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  validate-develop-start:
+    name: Validate Develop Start
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read the version and rules from develop, not the proposed changes
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check the PR title against the develop version
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PYTHONPATH: src
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+
+          from git_tools.generators import bumpgen
+
+          version = bumpgen.load_bump_config(Path.cwd()).current_version
+          title = os.environ["PR_TITLE"]
+          start = bumpgen.START_SUBJECT_PATTERN.fullmatch(title)
+
+          if version.prerelease_type == "alpha":
+              print(f"develop is already on {version}; no Start title required.")
+          elif bumpgen.BACKMERGE_RELEASE_SUBJECT_PATTERN.fullmatch(title) or bumpgen.BACKMERGE_HOTFIX_SUBJECT_PATTERN.fullmatch(title):
+              print("Backmerges do not open a new develop cycle.")
+          elif start and bumpgen.infer_release_increment(str(version), start["target"]):
+              print(f"Valid next cycle: {start['target']} from {version}.")
+          else:
+              print(f"::error::develop is at {version} with no active alpha. Rename this PR to 'Start X.Y.Z' using the next patch, minor, or major version.")
+              raise SystemExit(1)
+          PY

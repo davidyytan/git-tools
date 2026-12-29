@@ -1,5 +1,7 @@
 """Offline template boundary tests: no commits, pushes, or provider calls."""
 import ast
+from contextlib import chdir, redirect_stdout
+import io
 import json
 import os
 from pathlib import Path
@@ -46,8 +48,12 @@ class DevelopStartCheckTests(unittest.TestCase):
         self.assertEqual(self.job['name'], 'Validate Develop Start')
         checkout = self.job['steps'][0]['with']
         self.assertEqual(checkout['ref'], '${{ github.event.pull_request.base.sha }}')
+        self.assertEqual(checkout['fetch-depth'], 0)
         self.assertFalse(checkout['persist-credentials'])
         self.assertEqual(self.check['env']['PR_TITLE'], '${{ github.event.pull_request.title }}')
+        self.assertEqual(self.check['env']['PR_HEAD_REF'], '${{ github.event.pull_request.head.ref }}')
+        self.assertEqual(self.check['env']['PR_HEAD_SHA'], '${{ github.event.pull_request.head.sha }}')
+        self.assertEqual(self.check['env']['PR_HEAD_REPO_ID'], '${{ github.event.pull_request.head.repo.id }}')
         self.assertNotIn('${{', script(self.check))
 
     def test_develop_start_policy(self):
@@ -62,9 +68,7 @@ class DevelopStartCheckTests(unittest.TestCase):
             ('0.2.0-alpha.0', 'feat: next feature', 0),
             ('0.2.0-a9', 'fix: next fix', 0),
             ('0.2.0-rc.0', 'fix: not alpha', 1),
-            ('0.2.0', 'Backmerge Release 0.3.0', 0),
-            ('0.2.0', 'Backmerge Hotfix 0.2.1', 0),
-            ('0.2.0', 'Backmerge Hotfix 0.2.1 extra', 1),
+            ('0.2.0-rc.1', 'Start 0.3.0', 0),
         ]
         code = python_body(script(self.check))
         with tempfile.TemporaryDirectory() as tmp:
@@ -76,6 +80,84 @@ class DevelopStartCheckTests(unittest.TestCase):
                     self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
                     if expected:
                         self.assertIn("Rename this PR to 'Start X.Y.Z'", result.stdout)
+
+    def check_backmerge(self, *, title='Backmerge Release 0.2.0', version='0.2.0-rc.1', branch='integration/backmerge-stable', repo='42', promotion='Release 0.2.0', overrides=None, error=None):
+        # Simulate the Git reads, not the validator. The published tag is annotated and master has since advanced.
+        target = promotion.split()[-1]
+        responses = {
+            ('show-ref', '--verify', '--hash', f'refs/remotes/origin/{branch}'): 'pr-tip',
+            ('show-ref', '--verify', '--hash', f'refs/tags/v{target}'): 'tag-object',
+            ('rev-parse', '--verify', 'tag-object^{commit}'): 'stable',
+            ('show-ref', '--verify', '--hash', 'refs/remotes/origin/master'): 'master-tip',
+            ('rev-list', '--first-parent', 'master-tip'): 'master-tip\nstable\npromotion\nprevious',
+            ('show', '-s', '--format=%s', 'stable'): f'bump: version {target}-rc.1 → {target}',
+            ('show', 'stable:.cz.toml'): f'[tool.commitizen]\nversion = "{target}"',
+            ('rev-parse', '--verify', 'stable^1'): 'promotion',
+            ('show', '-s', '--format=%s', 'promotion'): f'{promotion} (#17)',
+            ('show', 'promotion:.cz.toml'): f'[tool.commitizen]\nversion = "{target}-rc.1"',
+            ('show', '-s', '--format=%P', 'promotion'): 'previous candidate',
+            ('rev-list', 'pr-tip', '--not', 'HEAD'): 'pr-tip\nprep\ncandidate',
+            ('show', '-s', '--format=%T', 'promotion'): 'rc-tree',
+            ('log', '--format=%T', 'pr-tip', '--not', 'HEAD', 'promotion'): 'integrated-tree\nrc-tree',
+        }
+        responses.update(overrides or {})
+
+        def git_read(args, **kwargs):
+            self.assertEqual(args[0], 'git')
+            value = responses.get(tuple(args[1:]))
+            return subprocess.CompletedProcess(args, int(value is None), stdout=value or '', stderr='')
+
+        env = dict(PR_TITLE=title, PR_HEAD_REF=branch, PR_HEAD_SHA='pr-tip', PR_HEAD_REPO_ID=repo, GITHUB_REPOSITORY_ID='42')
+        output = io.StringIO()
+        code = compile(python_body(script(self.check)), '<develop check>', 'exec')
+        with tempfile.TemporaryDirectory() as tmp, chdir(tmp), patch.dict(os.environ, env), patch('subprocess.run', side_effect=git_read), redirect_stdout(output):
+            Path('.cz.toml').write_text(f'[tool.commitizen]\nversion = "{version}"\ntag_format = "v$version"\n')
+            if error is None:
+                exec(code, {})
+                self.assertIn('Verified backmerge', output.getvalue())
+            else:
+                with self.assertRaises(SystemExit) as failure:
+                    exec(code, {})
+                self.assertEqual(failure.exception.code, 1)
+                self.assertIn('::error::', output.getvalue())
+                self.assertIn(error, output.getvalue())
+
+    def test_published_backmerge_carriers(self):
+        self.check_backmerge(branch='release/0.2.0')
+        self.check_backmerge(version='0.1.0')
+        self.check_backmerge(version='0.3.0-alpha.1')
+        squash = {('show', '-s', '--format=%P', 'promotion'): 'previous'}
+        self.check_backmerge(overrides=squash)
+        self.check_backmerge(title='Backmerge Hotfix 0.2.1', promotion='Hotfix 0.2.1', version='0.2.1-rc.1', branch='hotfix/repair')
+        self.check_backmerge(title='Backmerge Hotfix 0.2.1', promotion='Hotfix 0.2.1', version='0.2.0', overrides=squash)
+
+    def test_title_alone_never_proves_a_backmerge(self):
+        for version in ('0.2.0', '0.2.0-rc.1', '0.3.0-alpha.0'):
+            with self.subTest(version=version):
+                self.check_backmerge(version=version, title='Backmerge Release 9.9.9', error='Cannot verify')
+                self.check_backmerge(version=version, title='Backmerge Hotfix 0.2.1 extra', error='exact PR title')
+                self.check_backmerge(version=version, title='Backmerge Release 9.9.9 (#42)', error='exact PR title')
+        self.check_backmerge(title='Backmerge Hotfix 0.2.0', error='does not match')
+        self.check_backmerge(title='Backmerge Release 0.02.0', error='exact published stable version')
+        self.check_backmerge(branch='feature/unrelated', error='in this repository')
+        self.check_backmerge(branch='release/0.3.0', error='in this repository')
+        self.check_backmerge(repo='99', error='in this repository')
+
+    def test_reject_missing_or_unrelated_history(self):
+        cases = [
+            ({('show-ref', '--verify', '--hash', 'refs/remotes/origin/integration/backmerge-stable'): 'moved'}, 'branch moved'),
+            ({('show-ref', '--verify', '--hash', 'refs/remotes/origin/master'): None}, 'Cannot verify'),
+            ({('rev-list', '--first-parent', 'master-tip'): 'master-tip\nprevious'}, 'first-parent'),
+            ({('show', 'stable:.cz.toml'): '[tool.commitizen]\nversion = "0.2.1"'}, 'stable version bump'),
+            ({('show', '-s', '--format=%s', 'stable'): 'chore: unrelated'}, 'stable version bump'),
+            ({('show', 'promotion:.cz.toml'): '[tool.commitizen]\nversion = "0.0.1"'}, 'does not match'),
+            ({('show', 'promotion:.cz.toml'): '[tool.commitizen]\nversion = "0.2.1-rc.1"'}, 'does not match'),
+            ({('rev-list', 'pr-tip', '--not', 'HEAD'): 'pr-tip\nother'}, 'bring the promoted candidate'),
+            ({('show', '-s', '--format=%P', 'promotion'): 'previous', ('log', '--format=%T', 'pr-tip', '--not', 'HEAD', 'promotion'): 'other-tree'}, 'bring the promoted candidate'),
+        ]
+        for overrides, error in cases:
+            with self.subTest(overrides=overrides):
+                self.check_backmerge(overrides=overrides, error=error)
 
 
 class PipelineSafetyTests(unittest.TestCase):

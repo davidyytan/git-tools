@@ -1,3 +1,5 @@
+# Copy this file to .github/workflows/validate-develop-start.yml in your application repository.
+# Keep GIT_TOOLS_REPO and GIT_TOOLS_REF in sync with your version-bump workflow.
 # Require the "Validate Develop Start" check on develop only, with a bypass for the version publisher.
 name: Validate Develop Start
 
@@ -13,12 +15,16 @@ concurrency:
   group: validate-develop-start-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
+env:
+  GIT_TOOLS_REPO: https://github.com/davidyytan/git-tools.git
+  GIT_TOOLS_REF: develop
+
 jobs:
   validate-develop-start:
     name: Validate Develop Start
     runs-on: ubuntu-latest
     steps:
-      - name: Read the version and rules from develop, not the proposed changes
+      - name: Read the application version from develop, not the proposed changes
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.base.sha }}
@@ -26,9 +32,14 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      - name: Clone git-tools
+        run: |
+          git clone --branch "$GIT_TOOLS_REF" "$GIT_TOOLS_REPO" "$RUNNER_TEMP/git-tools"
 
       - name: Check the PR title against the develop version
         env:
@@ -36,9 +47,8 @@ jobs:
           PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_HEAD_REPO_ID: ${{ github.event.pull_request.head.repo.id }}
-          PYTHONPATH: src
         run: |
-          python - <<'PY'
+          PYTHONPATH="$RUNNER_TEMP/git-tools/src" python - <<'PY'
           import os
           from pathlib import Path
 

@@ -56,6 +56,13 @@ class DevelopStartCheckTests(unittest.TestCase):
         self.assertEqual(self.check['env']['PR_HEAD_REPO_ID'], '${{ github.event.pull_request.head.repo.id }}')
         self.assertNotIn('${{', script(self.check))
 
+    def test_clones_same_engine_as_classic(self):
+        classic = yaml.safe_load((ROOT / '.github/workflows/version-bump-git-flow-classic.yml').read_text())
+        for key in ('GIT_TOOLS_REPO', 'GIT_TOOLS_REF'):
+            self.assertEqual(self.workflow['env'][key], classic['env'][key])
+        clone = next(step for step in classic['jobs']['version-bump']['steps'] if step.get('name') == 'Clone git-tools')
+        self.assertIn(clone, self.job['steps'][:-1])
+
     def test_develop_start_policy(self):
         cases = [
             ('0.1.0', 'feat: first feature', 1),
@@ -70,13 +77,19 @@ class DevelopStartCheckTests(unittest.TestCase):
             ('0.2.0-rc.0', 'fix: not alpha', 1),
             ('0.2.0-rc.1', 'Start 0.3.0', 0),
         ]
-        code = python_body(script(self.check))
+        # Run the actual shell step without site packages or an inherited PYTHONPATH.
+        command = 'python() { "$PYTHON" -S "$@"; }\n' + script(self.check)
         with tempfile.TemporaryDirectory() as tmp:
+            app = Path(tmp) / 'app'
+            app.mkdir()
+            runner = Path(tmp) / 'runner temp'
+            runner.mkdir()
+            (runner / 'git-tools').symlink_to(ROOT, target_is_directory=True)
             for version, title, expected in cases:
                 with self.subTest(version=version, title=title):
-                    (Path(tmp) / '.cz.toml').write_text(f'[tool.commitizen]\nversion = "{version}"\n')
-                    env = dict(os.environ, PYTHONPATH=str(ROOT / self.check['env']['PYTHONPATH']), PR_TITLE=title)
-                    result = subprocess.run([sys.executable, '-S', '-c', code], cwd=tmp, env=env, text=True, capture_output=True)
+                    (app / '.cz.toml').write_text(f'[tool.commitizen]\nversion = "{version}"\n')
+                    env = dict(RUNNER_TEMP=str(runner), PYTHON=sys.executable, PR_TITLE=title)
+                    result = subprocess.run(['bash', '-ec', command], cwd=app, env=env, text=True, capture_output=True)
                     self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
                     if expected:
                         self.assertIn("Rename this PR to 'Start X.Y.Z'", result.stdout)
